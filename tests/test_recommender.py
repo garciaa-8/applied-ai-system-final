@@ -88,4 +88,4 @@ def test_recommend_songs_returns_top_k_sorted_with_explanations():
     assert len(recommendations) == 2
     assert recommendations[0][0]["title"] == "Intense Rock"
     assert recommendations[0][1] >= recommendations[1][1]
-    assert "genre match (+2.0)" in recommendations[0][2]
+    assert "genre match (+1.0)" in recommendations[0][2]

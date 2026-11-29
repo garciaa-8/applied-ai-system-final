@@ -1,226 +1,179 @@
-# 🎵 Music Recommender Simulation
+# VibeScout: Catalog-Grounded Music Assistant
 
-## Project Summary
+## Original Project: Music Recommender Simulation (Modules 1–3)
 
-In this project you will build and explain a small music recommender system.
+The original project modeled songs and listener preferences, then ranked tracks
+with a content-based score based on genre, mood, and energy similarity. It also
+explained recommendation scores and provided tests for loading the song catalog
+and checking recommendation behavior. VibeScout keeps that recommender as a
+baseline and adds a natural-language assistant that searches the catalog before
+recommending music.
 
-Your goal is to:
+## Title and Summary
 
-- Represent songs and a user "taste profile" as data
-- Design a scoring rule that turns that data into recommendations
-- Evaluate what your system gets right and wrong
-- Reflect on how this mirrors real world AI recommenders
+VibeScout helps listeners find music by describing the sound or mood they want,
+such as “chill acoustic music for studying.” It retrieves relevant songs from
+the included catalog and can use retrieval-augmented generation (RAG) to select
+and order the best matches. Without an API key, it still works in offline,
+source-grounded mode. This makes the recommendations traceable to real catalog
+entries instead of producing unsupported song titles.
 
-Replace this paragraph with your own summary of what your version does.
+## Architecture Overview
 
----
+The [system diagram](diagrams/system_diagram.md) shows the request flowing from
+the Streamlit interface to the assistant and catalog retriever. The retriever
+matches request terms against song metadata and descriptors derived from song
+attributes, then returns the best-matching records. With an API key, the model
+selects and orders song IDs from those records; the app validates the IDs and
+builds the final response from catalog facts. Without a key, the app directly
+formats an answer from the retrieved records. Listeners can inspect the
+retrieved evidence, and automated tests check retrieval and response guardrails.
 
-## How The System Works
+Main files:
 
-Real-world recommenders often combine collaborative signals, such as what listeners with similar habits enjoyed, with content-based signals from the items themselves. This simulation will use content-based matching: it will compare each song's genre and mood with the user's preferences, and reward energy values close to the user's target. It will rank songs by their total score. The other song attributes are available for future experiments.
+- `src/main.py` — Streamlit interface and application flow.
+- `src/assistant.py` — catalog retrieval, optional hosted model selection, and
+  grounded response formatting.
+- `src/recommender.py` — original content-based recommender and CSV loader.
+- `data/songs.csv` — example song catalog.
+- `tests/` — recommendation and assistant tests.
+- `diagrams/system_diagram.md` — Mermaid architecture diagram.
 
-- `Song`: `id`, `title`, `artist`, `genre`, `mood`, `energy`, `tempo_bpm`, `valence`, `danceability`, and `acousticness`.
-- `UserProfile`: `favorite_genre`, `favorite_mood`, `target_energy`, and `likes_acoustic`.
+## Setup Instructions
 
-**Current Algorithm Recipe:** Let `G` be 1 for a genre match and 0 otherwise, and `M` be 1 for a mood match and 0 otherwise. For energy values on a 0-to-1 scale, calculate `E = 1 - abs(song.energy - target_energy)`. After the weight-shift experiment, the score is `1*G + 1*M + 4*E`, with a maximum of 6 points. Genre and mood matches are each worth 1 point, while energy similarity is worth up to 4 points. Tempo, valence, danceability, and acousticness are not used in this scoring version.
-
-**Potential Biases:** The increased energy weight can over-prioritize songs near the target energy even when their genre or mood is a poor fit. Mood labels are subjective, and a single target energy may not represent a listener whose taste changes with context. The small catalog may also underrepresent some genres and moods.
-
----
-
-## Getting Started
-
-### Setup
-
-1. Create a virtual environment (optional but recommended):
+1. Install Python 3.9 or newer.
+2. From the repository root, create and activate a virtual environment:
 
    ```bash
-   python -m venv .venv
-   source .venv/bin/activate      # Mac or Linux
-   .venv\Scripts\activate         # Windows
+   python3 -m venv .venv
+   source .venv/bin/activate
+   ```
 
-2. Install dependencies
+   On Windows PowerShell, use:
+
+   ```powershell
+   py -m venv .venv
+   .venv\Scripts\Activate.ps1
+   ```
+
+3. Install dependencies:
+
+   ```bash
+   python -m pip install -r requirements.txt
+   ```
+
+4. Start the app from the repository root:
+
+   ```bash
+   python -m streamlit run src/main.py
+   ```
+
+5. Open the local URL printed by Streamlit, enter a music request, and choose
+   how many recommendations to show.
+
+The app runs without an API key using offline grounded answers. To enable hosted
+AI selection, configure an OpenAI API key before starting the app:
 
 ```bash
-pip install -r requirements.txt
+export OPENAI_API_KEY="your-api-key"
+# Optional; defaults to gpt-4o-mini
+export OPENAI_MODEL="gpt-4o-mini"
+python -m streamlit run src/main.py
 ```
 
-3. Run the app:
+In PowerShell, set the variables with
+`$env:OPENAI_API_KEY="your-api-key"` and
+`$env:OPENAI_MODEL="gpt-4o-mini"`. Hosted mode sends the listener request and
+retrieved song metadata to the OpenAI API; do not enter sensitive personal
+information. If generation fails or returns invalid song IDs, the app reports
+the error and uses an offline answer from the same retrieved catalog results.
+
+## Sample Interactions
+
+These are actual offline-mode outputs produced from the included `data/songs.csv`
+catalog with a result limit of three. Hosted mode uses the model to select and
+order among the retrieved records; the app still displays canonical catalog
+facts.
+
+**Input:** `chill acoustic music for studying`
+
+```text
+Here are the closest matches in the catalog:
+- Focus Flow by LoRoom: lofi, focused, energy 0.40 (matched: acoustic, calm, chill, focused, lofi, low, mellow).
+- Library Rain by Paper Lanterns: lofi, chill, energy 0.35 (matched: acoustic, calm, chill, lofi, low, mellow).
+- Coffee Shop Stories by Slow Stereo: jazz, relaxed, energy 0.37 (matched: acoustic, calm, chill, low, mellow).
+```
+
+**Input:** `upbeat pop`
+
+```text
+Here are the closest matches in the catalog:
+- Gym Hero by Max Pulse: pop, intense, energy 0.93 (matched: energetic, energy, high, pop, upbeat).
+- Rooftop Lights by Indigo Parade: indie pop, happy, energy 0.76 (matched: energetic, energy, high, pop, upbeat).
+- Sunrise City by Neon Echo: pop, happy, energy 0.82 (matched: energetic, energy, high, pop, upbeat).
+```
+
+**Input:** `slow classical music`
+
+```text
+Here are the closest matches in the catalog:
+- Glass Cathedral by Elian Voss: classical, contemplative, energy 0.18 (matched: classical, slow).
+- Blue Window by Isaiah Reed: soul, melancholic, energy 0.44 (matched: slow).
+- Coffee Shop Stories by Slow Stereo: jazz, relaxed, energy 0.37 (matched: slow).
+```
+
+## Design Decisions
+
+- **Retrieve first:** Recommendations come from the supplied catalog, giving the
+  optional model evidence to work from rather than asking it to invent songs.
+- **Constrain model output:** The model returns IDs from retrieved records, which
+  the app validates. The final recommendation details are rendered from the
+  catalog, not free-form model claims.
+- **Keep an offline path:** Users can try the complete app without an API key or
+  network dependency; a configured provider is only used for hosted selection.
+- **Use lightweight lexical retrieval:** The app has no vector database or
+  embedding setup to install. This is straightforward to inspect and test, but
+  it can miss paraphrases or nuanced requests.
+- **Expose evidence and errors:** The interface shows the retrieved matches;
+  provider failures are reported before the app falls back to offline mode.
+
+## Testing Summary
+
+Run the test suite with:
 
 ```bash
-python -m src.main
+python -m pytest
 ```
 
-### Running Tests
+**Latest run:** 11/11 automated tests passed (`python3 -m pytest -q`).
+Seven assistant tests verify metadata retrieval, source-grounded offline
+answers, retrieved context sent to hosted generation, no-match handling,
+empty-request validation, provider timeout handling, and rejection of IDs not
+in the retrieved results. Four recommender tests cover the existing scoring
+and ranking behavior. The provider is mocked, so these checks require no API
+credentials and make no real network calls. Python compilation and a local
+Streamlit HTTP smoke test also passed.
 
-Run the starter tests with:
+**What worked:** Retrieved catalog results flowed into the offline answer, and
+hosted-mode validation rejected an out-of-scope song ID. Provider failure is
+reported and the interface falls back to the grounded offline answer.
 
-```bash
-pytest
-```
+**What did not work / remains unproven:** Tests do not measure live-model
+ranking quality or guarantee every natural-language paraphrase retrieves the
+right songs; no live API call is part of the test suite. Lexical matching can
+return surprising results when a word appears in a title or a request uses
+terms not represented in the catalog.
 
-You can add more tests in `tests/test_recommender.py`.
-
----
-
-## Sample Recommendation Output
-
-The CLI in `src/main.py` was run against all 20 songs for these three distinct profiles and two edge cases:
-
-The five output blocks below are the baseline run before the weight-shift experiment (`+2` genre, `+1` mood, up to `+2` energy similarity). The experiment's current output is recorded under **Experiments You Tried**.
-
-```python
-user_profiles = {
-    "High-Energy Pop": {"genre": "pop", "mood": "happy", "energy": 0.95},
-    "Chill Lofi": {"genre": "lofi", "mood": "chill", "energy": 0.35},
-    "Deep Intense Rock": {"genre": "rock", "mood": "intense", "energy": 0.95},
-    "Conflicting Rock/Chill": {"genre": "rock", "mood": "chill", "energy": 0.90},
-    "Unsupported Mood Edge Case": {"genre": "rock", "mood": "sad", "energy": 0.90},
-}
-```
-
-**Adversarial-profile critique prompt:**
-
-> Review `src/recommender.py`, `src/main.py`, and `data/songs.csv`. The recommender awards 1 point for an exact genre match, 1 for an exact mood match, and up to 4 for energy similarity. Suggest additional adversarial or edge-case preference dictionaries that could reveal surprising rankings, ties, unsupported preferences, or weaknesses in this scoring rule. Explain what each profile tests and what result you would expect before running it.
-
-**High-Energy Pop** (`genre=pop`, `mood=happy`, `energy=0.95`):
-
-```text
-1. Sunrise City  |  Score: 4.74/5.00
-   Reasons: genre match (+2.0); mood match (+1.0); energy similarity (87%, +1.7/2.0)
-2. Gym Hero  |  Score: 3.96/5.00
-   Reasons: genre match (+2.0); mood mismatch (+0.0); energy similarity (98%, +2.0/2.0)
-3. Rooftop Lights  |  Score: 2.62/5.00
-   Reasons: genre mismatch (+0.0); mood match (+1.0); energy similarity (81%, +1.6/2.0)
-4. No Apologies  |  Score: 2.00/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (100%, +2.0/2.0)
-5. Iron Tempest  |  Score: 1.94/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (97%, +1.9/2.0)
-```
-
-**Chill Lofi** (`genre=lofi`, `mood=chill`, `energy=0.35`):
-
-```text
-1. Library Rain  |  Score: 5.00/5.00
-   Reasons: genre match (+2.0); mood match (+1.0); energy similarity (100%, +2.0/2.0)
-2. Midnight Coding  |  Score: 4.86/5.00
-   Reasons: genre match (+2.0); mood match (+1.0); energy similarity (93%, +1.9/2.0)
-3. Focus Flow  |  Score: 3.90/5.00
-   Reasons: genre match (+2.0); mood mismatch (+0.0); energy similarity (95%, +1.9/2.0)
-4. Spacewalk Thoughts  |  Score: 2.86/5.00
-   Reasons: genre mismatch (+0.0); mood match (+1.0); energy similarity (93%, +1.9/2.0)
-5. Coffee Shop Stories  |  Score: 1.96/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (98%, +2.0/2.0)
-```
-
-**Deep Intense Rock** (`genre=rock`, `mood=intense`, `energy=0.95`):
-
-```text
-1. Storm Runner  |  Score: 4.92/5.00
-   Reasons: genre match (+2.0); mood match (+1.0); energy similarity (96%, +1.9/2.0)
-2. Gym Hero  |  Score: 2.96/5.00
-   Reasons: genre mismatch (+0.0); mood match (+1.0); energy similarity (98%, +2.0/2.0)
-3. No Apologies  |  Score: 2.00/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (100%, +2.0/2.0)
-4. Iron Tempest  |  Score: 1.94/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (97%, +1.9/2.0)
-5. Golden Parade  |  Score: 1.84/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (92%, +1.8/2.0)
-```
-
-**Conflicting Rock/Chill** (`genre=rock`, `mood=chill`, `energy=0.90`):
-
-```text
-1. Storm Runner  |  Score: 3.98/5.00
-   Reasons: genre match (+2.0); mood mismatch (+0.0); energy similarity (99%, +2.0/2.0)
-2. Midnight Coding  |  Score: 2.04/5.00
-   Reasons: genre mismatch (+0.0); mood match (+1.0); energy similarity (52%, +1.0/2.0)
-3. Gym Hero  |  Score: 1.94/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (97%, +1.9/2.0)
-4. Golden Parade  |  Score: 1.94/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (97%, +1.9/2.0)
-5. No Apologies  |  Score: 1.90/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (95%, +1.9/2.0)
-```
-
-**Unsupported Mood Edge Case** (`genre=rock`, `mood=sad`, `energy=0.90`):
-
-```text
-1. Storm Runner  |  Score: 3.98/5.00
-   Reasons: genre match (+2.0); mood mismatch (+0.0); energy similarity (99%, +2.0/2.0)
-2. Gym Hero  |  Score: 1.94/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (97%, +1.9/2.0)
-3. Golden Parade  |  Score: 1.94/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (97%, +1.9/2.0)
-4. No Apologies  |  Score: 1.90/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (95%, +1.9/2.0)
-5. Iron Tempest  |  Score: 1.84/5.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (92%, +1.8/2.0)
-```
-
-The High-Energy Pop and Chill Lofi results seem plausible from their metadata: Sunrise City and Library Rain respectively match all three preferences. I do not have subjective listening experience, so this is a feature-based intuition rather than a judgment from hearing the tracks. Under baseline weights, the conflicting profile was less intuitive for someone seeking a chill vibe: Storm Runner ranked first with `2.0` genre points, `0.0` mood points, and `1.98` energy points, totaling `3.98`. Midnight Coding matched mood but scored only `2.04` because its energy was far from the target. This showed that genre and energy together could outweigh a conflicting mood.
-
-Storm Runner appears first for all three rock-based profiles, but not across every profile. That repetition is expected because those profiles all prefer rock and high energy; it also reflects the small catalog, which contains only one rock song. More catalog variety or a mood-sensitive weighting rule could reduce this effect.
-
-**Prompt for the AI coding assistant:**
-
-> In the baseline terminal output, the `Conflicting Rock/Chill` profile ranks Storm Runner first with 3.98 points and Midnight Coding second with 2.04. Inspect `src/recommender.py`, `src/main.py`, and `data/songs.csv`. Explain each song's score using the baseline +2 genre, +1 mood, and up-to-2 energy-similarity weights. Does Storm Runner's first-place result make sense for a listener who asked for a chill mood? Explain which preference dominates and suggest one small scoring adjustment if mood should have more influence.
-
-**Screenshot or video** *(optional)*: <!-- Insert a screenshot or demo video link here -->
-
----
-
-## Experiments You Tried
-
-**Weight-shift prompt:**
-
-> In `src/recommender.py`, temporarily change the weights so energy similarity is twice as important and genre match is half as important: genre `2.0` to `1.0`, energy multiplier `2.0` to `4.0`, while mood stays at `1.0`. Update reason strings and any displayed maximum score. Verify that energy similarity remains between 0 and 1, the total maximum is 6, and the score math still uses the same normalized energy distance. Run `python3 -m src.main` and compare the profile rankings with the baseline.
-
-The experiment uses `score = 1*G + 1*M + 4*E`, where `E = 1 - abs(song.energy - target_energy)`. Since `G`, `M`, and `E` are each between 0 and 1, the maximum score is 6. The changed weights make energy-aligned results rise; this is a different ranking, not automatically a more accurate one. In particular, mood is now a smaller influence relative to energy.
-
-For the `Conflicting Rock/Chill` profile, the changed top five were:
-
-```text
-1. Storm Runner  |  Score: 4.96/6.00
-   Reasons: genre match (+1.0); mood mismatch (+0.0); energy similarity (99%, +4.0/4.0)
-2. Gym Hero  |  Score: 3.88/6.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (97%, +3.9/4.0)
-3. Golden Parade  |  Score: 3.88/6.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (97%, +3.9/4.0)
-4. No Apologies  |  Score: 3.80/6.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (95%, +3.8/4.0)
-5. Iron Tempest  |  Score: 3.68/6.00
-   Reasons: genre mismatch (+0.0); mood mismatch (+0.0); energy similarity (92%, +3.7/4.0)
-```
-
-Compared with the baseline, the mood-matching `Midnight Coding` falls out of the top five and high-energy songs move up. This is less intuitive for someone prioritizing a chill mood, so the change is more energetic, not necessarily more accurate.
-
----
-
-## Limitations and Risks
-
-Summarize some limitations of your recommender.
-
-Examples:
-
-- It only works on a tiny catalog
-- It does not understand lyrics or language
-- It might over favor one genre or mood
-
-You will go deeper on this in your model card.
-
----
+**What we learned:** Checking the source IDs and testing failure cases makes
+the system more predictable than judging answers by appearance alone, but
+human review is still needed to decide whether the retrieved songs fit the
+listener's intent.
 
 ## Reflection
 
-Read and complete `model_card.md`:
-
-[**Model Card**](model_card.md)
-
-Write 1 to 2 paragraphs here about what you learned:
-
-- about how recommenders turn data into predictions
-- about where bias or unfairness could show up in systems like this
-
-
-
+This project showed me that a useful AI feature can be more reliable when it
+retrieves evidence first and limits what the model is allowed to decide. I also
+learned to test not only a successful answer, but empty retrieval, invalid
+model output, and provider failure. The system’s limits are visible in its
+small catalog and simple text matching, so the results should be treated as
+suggestions rather than an authoritative measure of musical taste.
